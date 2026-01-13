@@ -2,7 +2,9 @@
  * SignalSmith API Client
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8001';
+// In production (nginx), API calls are proxied to /api
+// In development, we need the full URL
+const API_BASE = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:8001');
 
 /**
  * Send a query to the SignalSmith API
