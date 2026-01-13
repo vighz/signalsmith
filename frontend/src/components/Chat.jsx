@@ -4,7 +4,7 @@ import Message from './Message';
 /**
  * Chat interface component
  */
-export default function Chat({ messages, onSubmit, isLoading }) {
+export default function Chat({ messages, onSubmit, isLoading, onFeedback }) {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -79,7 +79,7 @@ export default function Chat({ messages, onSubmit, isLoading }) {
           // Messages list
           <>
             {messages.map((message, index) => (
-              <Message key={index} message={message} />
+              <Message key={index} message={message} onFeedback={onFeedback} />
             ))}
             {isLoading && <Message message={{}} isLoading />}
             <div ref={messagesEndRef} />
