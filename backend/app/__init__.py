@@ -1,0 +1,1 @@
+"""SignalSmith Backend Application."""

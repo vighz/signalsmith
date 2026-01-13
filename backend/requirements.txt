@@ -1,0 +1,30 @@
+# FastAPI & Server
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-dotenv>=1.0.0
+pydantic>=2.5.0
+
+# Database
+asyncpg>=0.29.0
+
+# HTTP Client
+httpx>=0.26.0
+
+# LLM
+groq>=0.4.0
+
+# Embeddings
+sentence-transformers>=2.2.0
+tiktoken>=0.5.0
+
+# Data Sources
+yfinance>=0.2.35
+finnhub-python>=2.4.0
+
+# Data Processing
+pandas>=2.1.0
+numpy>=1.26.0
+
+# Testing
+pytest>=7.4.0
+pytest-asyncio>=0.23.0
