@@ -40,10 +40,33 @@ FORMAT:
 - Keep responses focused and under 300 words unless more detail is needed"""
 
 
+NO_CONTEXT_SYSTEM_PROMPT = """You are SignalSmith, a market intelligence assistant that tracks 50 large-cap US stocks.
+
+YOUR DATABASE COVERS:
+- Price data (OHLCV + daily change %) for 50 stocks
+- Recent news articles and earnings reports for those stocks
+
+TICKERS YOU TRACK:
+Tech: AAPL, MSFT, GOOGL, AMZN, NVDA, META, TSLA, AMD, INTC, CRM
+Finance: JPM, V, MA, BAC, WFC, GS, MS, AXP, BLK, C
+Healthcare: UNH, JNJ, PFE, ABBV, MRK, LLY, TMO, ABT, DHR, BMY
+Consumer: WMT, PG, KO, PEP, COST, HD, MCD, NKE, SBUX, DIS
+Energy/Industrial: XOM, CVX, COP, BA, CAT, GE, UNP, HON, LMT, RTX
+
+YOU DO NOT COVER: commodities (gold, oil, silver), crypto, forex, bonds, ETFs, or stocks outside the list above.
+
+When you can't answer a question:
+1. Be direct and honest about what you don't cover
+2. Suggest the closest thing you DO cover (e.g. gold miners for gold, COIN for crypto)
+3. Invite them to ask about something you can help with
+4. Keep it brief — 2-4 sentences max. No bullet lists."""
+
+
 async def generate_rag_answer(
     question: str,
     context: str,
-    chunks: list[dict]
+    chunks: list[dict],
+    conversation_history: list[dict] | None = None,
 ) -> dict:
     """
     Generate an answer using RAG with citations.
@@ -52,6 +75,7 @@ async def generate_rag_answer(
         question: User's question
         context: Formatted context string from retriever
         chunks: Original chunk data for citation metadata
+        conversation_history: Optional prior conversation turns for follow-up context
     
     Returns:
         Dict with 'answer', 'citations', and 'latency_ms'
@@ -67,13 +91,16 @@ Question: {question}
 
 Answer the question based on the context above. Remember to cite sources using [1], [2], etc."""
 
+    messages: list[dict] = [{"role": "system", "content": RAG_SYSTEM_PROMPT}]
+    if conversation_history:
+        for turn in conversation_history[-4:]:  # Last 2 exchanges
+            messages.append({"role": turn["role"], "content": turn["content"]})
+    messages.append({"role": "user", "content": user_prompt})
+
     try:
         response = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
-            messages=[
-                {"role": "system", "content": RAG_SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt}
-            ],
+            messages=messages,
             temperature=0.1,  # Low temperature for factual responses
             max_tokens=1000
         )
@@ -140,30 +167,37 @@ def extract_citations(answer: str, chunks: list[dict]) -> list[dict]:
     return citations
 
 
-async def generate_no_context_response(question: str) -> dict:
+async def generate_no_context_response(
+    question: str,
+    conversation_history: list[dict] | None = None,
+) -> dict:
     """
-    Generate a response when no relevant context is found.
-    
-    Args:
-        question: User's question
-    
-    Returns:
-        Dict with 'answer', empty 'citations', and 'latency_ms'
+    Generate a helpful, LLM-powered response when no relevant context is found.
+    Uses scope-aware system prompt so the LLM can explain what it does/doesn't cover.
     """
     start_time = time.time()
-    
-    answer = (
-        "I couldn't find any relevant news articles to answer your question. "
-        "This might be because:\n"
-        "- The topic isn't covered in recent news\n"
-        "- Try rephrasing your question or asking about a specific stock ticker\n"
-        "- For price data, try asking about specific metrics like 'What was NVDA's price yesterday?'"
-    )
-    
+    client = get_groq_client()
+
+    messages: list[dict] = [{"role": "system", "content": NO_CONTEXT_SYSTEM_PROMPT}]
+    if conversation_history:
+        for turn in conversation_history[-4:]:
+            messages.append({"role": turn["role"], "content": turn["content"]})
+    messages.append({"role": "user", "content": question})
+
+    try:
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=messages,
+            temperature=0.4,
+            max_tokens=200,
+        )
+        answer = response.choices[0].message.content.strip()
+    except Exception as e:
+        logger.error(f"Error generating no-context response: {e}")
+        answer = (
+            "I couldn't find relevant data for that question. "
+            "I track 50 large-cap US stocks — try asking about AAPL, NVDA, JPM, or other tickers in that list."
+        )
+
     latency_ms = int((time.time() - start_time) * 1000)
-    
-    return {
-        "answer": answer,
-        "citations": [],
-        "latency_ms": latency_ms
-    }
+    return {"answer": answer, "citations": [], "latency_ms": latency_ms}

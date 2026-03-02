@@ -4,19 +4,26 @@
 
 // In production (nginx), API calls are proxied to /api
 // In development, we need the full URL
-const API_BASE = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:8001');
+const API_BASE = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_URL || 'http://localhost:8000');
 
 /**
  * Send a query to the SignalSmith API
  * @param {string} question - The user's question
  * @param {string} mode - Query mode: 'auto', 'rag', or 'sql'
+ * @param {Array} conversationHistory - Prior messages for context (last N turns)
  * @returns {Promise<Object>} Query response
  */
-export async function queryAPI(question, mode = 'auto') {
+export async function queryAPI(question, mode = 'auto', conversationHistory = []) {
+  // Send last 6 messages (3 exchanges) as context; strip non-serializable fields
+  const history = conversationHistory
+    .slice(-6)
+    .filter(m => m.role === 'user' || m.role === 'assistant')
+    .map(m => ({ role: m.role, content: String(m.content).slice(0, 2000) }));
+
   const response = await fetch(`${API_BASE}/api/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, mode }),
+    body: JSON.stringify({ question, mode, conversation_history: history }),
   });
 
   if (!response.ok) {

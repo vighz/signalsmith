@@ -73,9 +73,32 @@ def validate_sql(sql: str) -> tuple[bool, Optional[str]]:
         return False, "Only SELECT queries are allowed"
     
     # Check for forbidden patterns
+    _pattern_labels = {
+        r'\bINSERT\b': "INSERT statements are not allowed",
+        r'\bUPDATE\b': "UPDATE statements are not allowed",
+        r'\bDELETE\b': "DELETE statements are not allowed",
+        r'\bDROP\b': "DROP statements are not allowed",
+        r'\bTRUNCATE\b': "TRUNCATE statements are not allowed",
+        r'\bALTER\b': "ALTER statements are not allowed",
+        r'\bCREATE\b': "CREATE statements are not allowed",
+        r'\bGRANT\b': "GRANT statements are not allowed",
+        r'\bREVOKE\b': "REVOKE statements are not allowed",
+        r'\bEXEC\b': "EXEC is not allowed",
+        r'\bEXECUTE\b': "EXECUTE is not allowed",
+        r'\bUNION\b': "UNION is not allowed — use WHERE ticker IN (...) to compare multiple stocks",
+        r'--': "SQL comments are not allowed",
+        r'/\*': "Block comments are not allowed",
+        r'\bINTO\b': "INTO clauses are not allowed",
+        r'\bOUTFILE\b': "OUTFILE is not allowed",
+        r'\bLOAD_FILE\b': "LOAD_FILE is not allowed",
+        r'\bBENCHMARK\b': "BENCHMARK is not allowed",
+        r'\bSLEEP\b': "SLEEP is not allowed",
+        r';\s*\w': "Multiple SQL statements are not allowed",
+    }
     for pattern in FORBIDDEN_PATTERNS:
         if re.search(pattern, sql, re.IGNORECASE):
-            return False, f"Forbidden SQL pattern detected: {pattern}"
+            label = _pattern_labels.get(pattern, "Forbidden SQL pattern detected")
+            return False, label
     
     # Check for allowed tables only
     tables_in_query = extract_tables(sql)

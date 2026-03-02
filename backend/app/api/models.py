@@ -1,13 +1,20 @@
 """Pydantic models for API request/response validation."""
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, Literal
 from datetime import datetime
+
+
+class ConversationMessage(BaseModel):
+    """A single turn in the conversation history."""
+    role: Literal["user", "assistant"]
+    content: str = Field(..., max_length=2000)
 
 
 class QueryRequest(BaseModel):
     """Request model for the main query endpoint."""
     question: str = Field(..., min_length=3, max_length=500)
     mode: Optional[str] = Field(default="auto", pattern="^(auto|rag|sql)$")
+    conversation_history: list[ConversationMessage] = Field(default_factory=list, max_length=10)
 
 
 class Citation(BaseModel):

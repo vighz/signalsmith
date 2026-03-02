@@ -14,13 +14,14 @@ from app.api.models import (
     TopMover,
 )
 from app.db.connection import db
-from app.services.query_router import determine_mode, extract_tickers, get_query_context
+from app.services.query_router import determine_mode, extract_tickers, get_query_context, detect_out_of_scope
 from app.services.rag.retriever import retrieve_chunks, format_context_for_llm
 from app.services.rag.generator import generate_rag_answer, generate_no_context_response
 from app.services.nl2sql.generator import generate_sql, generate_sql_summary
 from app.services.nl2sql.guardrails import execute_safe_sql, SQLValidationError
 from app.services.data_pipeline.prices import get_top_movers
 from app.services.data_pipeline.news import get_recent_news
+from app.services import scheduler as pipeline_scheduler
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -57,7 +58,23 @@ async def query(request: QueryRequest) -> QueryResponse:
     """
     start_time = time.time()
     
+    history = [h.model_dump() for h in request.conversation_history]
+
     try:
+        # Check if question is about assets outside the database
+        out_of_scope = detect_out_of_scope(request.question)
+        if out_of_scope:
+            logger.info(f"Out-of-scope query: {out_of_scope['category']}")
+            total_latency = int((time.time() - start_time) * 1000)
+            return QueryResponse(
+                success=True,
+                answer=out_of_scope["suggestion"],
+                citations=[],
+                sql_query=None,
+                data=None,
+                latency_ms=total_latency,
+            )
+
         # Determine query mode
         mode = determine_mode(request.question, request.mode)
         context = get_query_context(request.question)
@@ -65,9 +82,9 @@ async def query(request: QueryRequest) -> QueryResponse:
         logger.info(f"Processing query in {mode} mode: {request.question[:50]}...")
         
         if mode == "sql":
-            return await handle_sql_query(request.question, start_time)
+            return await handle_sql_query(request.question, start_time, history)
         else:
-            return await handle_rag_query(request.question, context, start_time)
+            return await handle_rag_query(request.question, context, start_time, history)
             
     except SQLValidationError as e:
         logger.warning(f"SQL validation failed: {e}")
@@ -89,10 +106,10 @@ async def query(request: QueryRequest) -> QueryResponse:
         )
 
 
-async def handle_sql_query(question: str, start_time: float) -> QueryResponse:
+async def handle_sql_query(question: str, start_time: float, conversation_history: list[dict] | None = None) -> QueryResponse:
     """Handle a SQL-based query."""
     # Generate SQL
-    sql_result = await generate_sql(question)
+    sql_result = await generate_sql(question, conversation_history)
     
     if not sql_result["success"]:
         raise HTTPException(
@@ -123,7 +140,7 @@ async def handle_sql_query(question: str, start_time: float) -> QueryResponse:
     )
 
 
-async def handle_rag_query(question: str, context: dict, start_time: float) -> QueryResponse:
+async def handle_rag_query(question: str, context: dict, start_time: float, conversation_history: list[dict] | None = None) -> QueryResponse:
     """Handle a RAG-based query."""
     tickers = context.get("tickers", [])
     
@@ -143,8 +160,7 @@ async def handle_rag_query(question: str, context: dict, start_time: float) -> Q
     )
     
     if not chunks:
-        # No relevant context found
-        result = await generate_no_context_response(question)
+        result = await generate_no_context_response(question, conversation_history)
         total_latency = int((time.time() - start_time) * 1000)
         return QueryResponse(
             success=True,
@@ -158,8 +174,8 @@ async def handle_rag_query(question: str, context: dict, start_time: float) -> Q
     # Format context for LLM
     formatted_context = format_context_for_llm(chunks)
     
-    # Generate answer
-    result = await generate_rag_answer(question, formatted_context, chunks)
+    # Generate answer with conversation context
+    result = await generate_rag_answer(question, formatted_context, chunks, conversation_history)
     
     # Convert citations to model format
     citations = []
@@ -251,3 +267,28 @@ async def daily_brief() -> DailyBriefResponse:
                 suggestion="Please try again later"
             ).model_dump()
         )
+
+
+@router.get("/pipeline/status")
+async def pipeline_status() -> dict:
+    """
+    Return the current state of the background data pipeline scheduler.
+
+    Fields:
+    - last_run_at: ISO timestamp of last run (UTC)
+    - next_run_at: ISO timestamp of next scheduled run (UTC)
+    - last_run_status: "success" | "partial" | "error" | "running" | "never_run"
+    - last_run_results: counts from each pipeline stage
+    - run_count: total runs since server start
+    - is_running: true if a run is currently in progress
+    """
+    return pipeline_scheduler.get_status()
+
+
+@router.post("/pipeline/trigger")
+async def pipeline_trigger() -> dict:
+    """
+    Manually trigger an immediate incremental pipeline run.
+    Returns instantly; check /api/pipeline/status for progress.
+    """
+    return await pipeline_scheduler.trigger_now()

@@ -1,11 +1,63 @@
 """Query router - determines whether to use RAG or NL2SQL."""
 import re
 import logging
-from typing import Literal
+from typing import Literal, Optional
 
 logger = logging.getLogger(__name__)
 
 QueryMode = Literal["rag", "sql", "auto"]
+
+
+# Assets/topics explicitly NOT in the database
+OUT_OF_SCOPE_ASSETS = {
+    "commodities": {
+        "terms": ["gold", "silver", "platinum", "palladium", "copper", "oil", "crude oil",
+                  "natural gas", "wheat", "corn", "coffee", "sugar", "cotton", "lumber",
+                  "GLD", "SLV", "GC=F", "SI=F", "CL=F", "NG=F"],
+        "suggestion": "I track 50 large-cap stocks (tech, finance, healthcare, consumer, energy). "
+                      "For gold/commodity exposure, try gold miners like **Newmont (NEM)**, "
+                      "**Barrick Gold (GOLD)**, or energy stocks like **XOM** or **CVX**."
+    },
+    "crypto": {
+        "terms": ["bitcoin", "ethereum", "crypto", "cryptocurrency", "BTC", "ETH", "solana",
+                  "dogecoin", "XRP", "ripple", "cardano", "binance", "coinbase", "COIN",
+                  "blockchain", "defi", "nft", "web3"],
+        "suggestion": "I don't track cryptocurrencies. For crypto-adjacent exposure, try "
+                      "**Coinbase (COIN)** or fintech stocks like **V** or **MA**."
+    },
+    "forex": {
+        "terms": ["forex", "currency", "dollar index", "DXY", "euro", "yen", "pound",
+                  "USD/", "EUR/", "GBP/", "JPY/", "exchange rate", "fx"],
+        "suggestion": "I don't track forex or currency pairs. For USD-sensitive plays, "
+                      "consider multinational stocks like **AAPL**, **MSFT**, or **GOOGL**."
+    },
+    "bonds": {
+        "terms": ["bond", "treasury", "T-bill", "yield", "10-year", "2-year", "fed funds",
+                  "interest rate", "TIPS", "municipal bond", "TLT", "AGG"],
+        "suggestion": "I don't track bonds or interest rates directly. For rate-sensitive stocks, "
+                      "consider financials like **JPM**, **BAC**, or **GS**."
+    },
+}
+
+
+def detect_out_of_scope(question: str) -> Optional[dict]:
+    """
+    Detect if a question is about assets or topics outside the database.
+
+    Returns a dict with 'category' and 'suggestion', or None if in scope.
+    """
+    question_lower = question.lower()
+    question_upper = question.upper()
+
+    for category, config in OUT_OF_SCOPE_ASSETS.items():
+        for term in config["terms"]:
+            # Match whole words / phrases (case-insensitive)
+            pattern = rf'\b{re.escape(term.lower())}\b'
+            if re.search(pattern, question_lower) or term in question_upper:
+                logger.info(f"Out-of-scope detected: category={category}, term={term!r}")
+                return {"category": category, "suggestion": config["suggestion"]}
+
+    return None
 
 
 # Patterns that suggest SQL/data queries

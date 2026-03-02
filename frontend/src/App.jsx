@@ -28,11 +28,14 @@ function App() {
   const handleSubmit = useCallback(async (question) => {
     setIsLoading(true);
 
+    // Capture history before adding the new user message
+    const historySnapshot = messages;
+
     // Add user message immediately
     setMessages((prev) => [...prev, { role: 'user', content: question }]);
 
     try {
-      const response = await queryAPI(question);
+      const response = await queryAPI(question, 'auto', historySnapshot);
       
       setMessages((prev) => [
         ...prev,
@@ -86,7 +89,7 @@ function App() {
           
           <div className="flex items-center gap-4">
             <a 
-              href="http://localhost:8001/docs" 
+              href="http://localhost:8000/docs" 
               target="_blank" 
               rel="noopener noreferrer"
               className="text-xs text-slate-500 hover:text-slate-300 transition-colors hidden sm:block"

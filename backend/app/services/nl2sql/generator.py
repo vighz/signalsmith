@@ -53,11 +53,13 @@ RULES:
 1. ONLY generate SELECT statements - never INSERT, UPDATE, DELETE, DROP, etc.
 2. ALWAYS include LIMIT clause (max 100 rows)
 3. Use change_pct for "biggest movers", "gainers", "losers" questions
-4. For "yesterday": date = (SELECT MAX(date) FROM prices)
+4. For "yesterday" or "today": date = (SELECT MAX(date) FROM prices)
 5. For "last week": date >= (SELECT MAX(date) - INTERVAL '7 days' FROM prices)
 6. For "last month": date >= (SELECT MAX(date) - INTERVAL '30 days' FROM prices)
 7. Order by date DESC for time series queries
 8. Use ABS(change_pct) for "biggest movers" (gains or losses)
+9. NEVER use UNION - for comparing multiple tickers always use WHERE ticker IN ('X', 'Y')
+10. NEVER query tickers not in the AVAILABLE TICKERS list above
 
 EXAMPLES:
 
@@ -73,6 +75,9 @@ SQL: SELECT ticker, close, change_pct, volume FROM prices WHERE date = (SELECT M
 Q: "Compare AAPL and MSFT prices last week"
 SQL: SELECT ticker, date, close, change_pct FROM prices WHERE ticker IN ('AAPL', 'MSFT') AND date >= (SELECT MAX(date) - INTERVAL '7 days' FROM prices) ORDER BY ticker, date DESC LIMIT 100
 
+Q: "Compare XOM and CVX performance"
+SQL: SELECT ticker, date, close, change_pct FROM prices WHERE ticker IN ('XOM', 'CVX') AND date >= (SELECT MAX(date) - INTERVAL '7 days' FROM prices) ORDER BY ticker, date DESC LIMIT 100
+
 Q: "What's the average volume for TSLA?"
 SQL: SELECT ticker, AVG(volume) as avg_volume, AVG(close) as avg_close FROM prices WHERE ticker = 'TSLA' GROUP BY ticker LIMIT 1
 
@@ -80,12 +85,13 @@ OUTPUT FORMAT:
 Return ONLY the SQL query, nothing else. No explanation, no markdown, just the raw SQL."""
 
 
-async def generate_sql(question: str) -> dict:
+async def generate_sql(question: str, conversation_history: list[dict] | None = None) -> dict:
     """
     Generate SQL query from natural language question.
     
     Args:
         question: User's natural language question
+        conversation_history: Optional prior conversation turns for context
     
     Returns:
         Dict with 'sql', 'latency_ms', and 'success'
@@ -93,14 +99,18 @@ async def generate_sql(question: str) -> dict:
     start_time = time.time()
     
     client = get_groq_client()
+
+    # Build messages: system + recent history (user/assistant only) + current question
+    messages: list[dict] = [{"role": "system", "content": SQL_SYSTEM_PROMPT}]
+    if conversation_history:
+        for turn in conversation_history[-4:]:  # Last 2 exchanges for context
+            messages.append({"role": turn["role"], "content": turn["content"]})
+    messages.append({"role": "user", "content": f"Generate SQL for: {question}"})
     
     try:
         response = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
-            messages=[
-                {"role": "system", "content": SQL_SYSTEM_PROMPT},
-                {"role": "user", "content": f"Generate SQL for: {question}"}
-            ],
+            messages=messages,
             temperature=0,  # Deterministic for SQL generation
             max_tokens=500
         )
