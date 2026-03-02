@@ -20,27 +20,27 @@ SignalSmith combines **RAG (Retrieval-Augmented Generation)** and **NL2SQL** to 
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  ⚡ SignalSmith          Market Intelligence Copilot    │
+│  ⚡ SignalSmith          Market Intelligence Copilot   │
 ├─────────────────────────────────────────────────────────┤
-│  📈 Market Brief                                        │
-│  ┌─────────────────┐  ┌─────────────────┐              │
-│  │ Top Gainers     │  │ Top Losers      │              │
-│  │ GOOGL  +1.00%   │  │ MSFT   -0.44%   │              │
-│  │ TSLA   +0.89%   │  │                 │              │
-│  │ AAPL   +0.34%   │  │                 │              │
-│  └─────────────────┘  └─────────────────┘              │
+│  📈 Market Brief                                       │
+│  ┌─────────────────┐  ┌─────────────────┐               │
+│  │ Top Gainers     │  │ Top Losers      │               │
+│  │ GOOGL  +1.00%   │  │ MSFT   -0.44%   │               │
+│  │ TSLA   +0.89%   │  │                 │               │  
+│  │ AAPL   +0.34%   │  │                 │               │
+│  └─────────────────┘  └─────────────────┘               │
 ├─────────────────────────────────────────────────────────┤
 │                                                         │
 │  You: What were the top gainers yesterday?              │
 │                                                         │
-│  ⚡ The top gainers yesterday were GOOGL (+1.00%),      │
-│     TSLA (+0.89%), AAPL (+0.34%), and NVDA (+0.04%).   │
+│ ⚡The top gainers yesterday were GOOGL (+1.00%),        │
+│     TSLA (+0.89%), AAPL (+0.34%), and NVDA (+0.04%).    │
 │                                                         │
-│     ┌─────────────────────────────────────────────┐    │
-│     │ ticker │ close   │ change_pct │ volume     │    │
-│     │ GOOGL  │ $331.86 │ +1.00%     │ 33.8M      │    │
-│     │ TSLA   │ $448.96 │ +0.89%     │ 61.5M      │    │
-│     │ AAPL   │ $260.25 │ +0.34%     │ 45.2M      │    │
+│     ┌─────────────────────────────────────────────┐     │
+│     │ ticker │ close   │ change_pct │ volume      │    │
+│     │ GOOGL  │ $331.86 │ +1.00%     │ 33.8M       │    │
+│     │ TSLA   │ $448.96 │ +0.89%     │ 61.5M       │    │
+│     │ AAPL   │ $260.25 │ +0.34%     │ 45.2M       │    │
 │     └─────────────────────────────────────────────┘    │
 │                                                         │
 │  [Ask about stocks, prices, or market news...]    [Send]│

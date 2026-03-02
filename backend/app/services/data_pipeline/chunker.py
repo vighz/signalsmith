@@ -104,9 +104,9 @@ def chunk_article(
     # Combine title with content for context
     full_text = f"{title}\n\n{content}" if title else content
     
-    for idx, (chunk_text, token_count) in enumerate(chunk_text(full_text, chunk_size, overlap)):
+    for idx, (chunk_content, token_count) in enumerate(chunk_text(full_text, chunk_size, overlap)):
         chunks.append({
-            "content": chunk_text,
+            "content": chunk_content,
             "token_count": token_count,
             "chunk_index": idx
         })
