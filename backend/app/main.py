@@ -7,6 +7,7 @@ import logging
 
 from app.api.routes import router
 from app.db.connection import db
+from app.services import scheduler as pipeline_scheduler
 
 # Load environment variables
 load_dotenv()
@@ -30,11 +31,15 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to connect to database: {e}")
         raise
-    
+
+    # Start the background data pipeline scheduler (runs every 15 min)
+    await pipeline_scheduler.start_scheduler()
+
     yield
-    
+
     # Shutdown
     logger.info("Shutting down SignalSmith API...")
+    await pipeline_scheduler.stop_scheduler()
     await db.disconnect()
     logger.info("Database disconnected")
 
